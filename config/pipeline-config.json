@@ -1,0 +1,68 @@
+{
+  "pipeline_name": "sales_etl_pipeline",
+  "version": "1.0",
+  "source": {
+    "type": "jdbc",
+    "url": "jdbc:sqlserver://source-server:1433;database=SourceDB",
+    "table": "dbo.Sales",
+    "user": "etl_user",
+    "password": "${SOURCE_DB_PASSWORD}",
+    "driver": "com.microsoft.sqlserver.jdbc.SQLServerDriver",
+    "fetch_size": 10000,
+    "partition_column": "order_date",
+    "num_partitions": 10
+  },
+  "transformations": [
+    {
+      "type": "filter",
+      "condition": "status != 'CANCELLED'"
+    },
+    {
+      "type": "deduplicate",
+      "columns": ["order_id"]
+    },
+    {
+      "type": "add_column",
+      "name": "load_timestamp",
+      "expression": "current_timestamp()"
+    },
+    {
+      "type": "add_column",
+      "name": "year",
+      "expression": "year(order_date)"
+    },
+    {
+      "type": "add_column",
+      "name": "month",
+      "expression": "month(order_date)"
+    }
+  ],
+  "target": {
+    "type": "parquet",
+    "path": "/data/warehouse/sales",
+    "mode": "overwrite",
+    "partition_by": ["year", "month"],
+    "compression": "snappy"
+  },
+  "quality_checks": [
+    {
+      "type": "not_null",
+      "columns": ["order_id", "customer_id", "order_date"]
+    },
+    {
+      "type": "unique",
+      "columns": ["order_id"]
+    },
+    {
+      "type": "range",
+      "column": "amount",
+      "min": 0,
+      "max": 1000000
+    }
+  ],
+  "spark_config": {
+    "spark.sql.shuffle.partitions": "200",
+    "spark.sql.adaptive.enabled": "true",
+    "spark.serializer": "org.apache.spark.serializer.KryoSerializer"
+  }
+}
